@@ -86,6 +86,9 @@ impl<'a> Bindings<'a> {
                         found.push(Bound { place, address, flow: node.flow_id });
                     }
                 }
+                // Flow holds no metaflow for this configured Address: it has
+                // never run a flow, so it runs none on this session.
+                Exchange::Answered(Output::InspectRejected) => {}
                 other => return Err(Self::unreadable(place, other)),
             }
         }

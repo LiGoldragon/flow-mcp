@@ -177,6 +177,9 @@ pub mod tests {
                 }
                 Input::Inspect(address) => {
                     let flow = here.iter().find(|flow| datom(address) == flow.1).unwrap();
+                    if flow.2.is_empty() {
+                        return Exchange::Answered(Output::InspectRejected);
+                    }
                     Exchange::Answered(parse(&format!(
                         "Inspected.{{ {{ {} Awake.{} [] [] }} {{ Some.{{ {} {} Claude Unavailable Unavailable Unbound Active }} None }} [] [] None Released }}",
                         flow.1, flow.2, flow.2, flow.3
@@ -216,6 +219,8 @@ pub mod tests {
                 ("main", "{ Mind coordinator Sol }", "aaaaaa", "s-main"),
                 ("main", "{ Mind twice Sol }", "bbbbbb", "s-twice"),
                 ("next", "{ Mind twice Sol }", "cccccc", "s-twice"),
+                // configured, never started: Flow holds no metaflow for it
+                ("next", "{ Mind neverStarted Sol }", "", ""),
             ],
             ingress,
             reached: RefCell::new(vec![]),
@@ -264,6 +269,15 @@ pub mod tests {
         assert!(matches!(translator.flow(&claude("s-nobody"), SEND.into()), Reply::Unsent(text) if text.contains("Unbound")));
         assert!(matches!(translator.flow(&claude("s-twice"), SEND.into()), Reply::Unsent(text) if text.contains("Ambiguous")));
         assert!(!fake.reached.borrow().iter().any(|r| matches!(r, Reached::Named(..))));
+    }
+
+    #[test]
+    fn a_configured_address_with_no_metaflow_is_passed_over() {
+        let fake = places(admitted);
+        let all = [place("next")];
+        let reply = Translator { places: &all, nexus: &fake }.flow(&claude("s-claude"), SEND.into());
+        assert!(matches!(reply, Reply::Answered(_)), "{reply:?}");
+        assert!(fake.reached.borrow().contains(&Reached::Meta("next".into(), "Inspect.{ Mind neverStarted Sol }".into())));
     }
 
     #[test]
