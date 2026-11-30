@@ -1,0 +1,26 @@
+[package]
+name = "flow-mcp"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LiGoldragon/flow-mcp"
+publish = false
+description = "A stdio MCP server giving a thread the flow and flow-meta requests as tools."
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# The pins are the Flow workspace's at the NEXT deployment (Flow 0.60.7),
+# so the greetings' contract digests match the running Nexus.
+[dependencies]
+signal-flow = { git = "https://github.com/LiGoldragon/signal-flow", rev = "5c858a180213eaed1df9bc47132e3a40ebcbf814", features = ["datom"] }
+meta-signal-flow = { git = "https://github.com/LiGoldragon/meta-signal-flow", rev = "b3794761f8b3f95867fd6db67452580f50d89974", features = ["datom"] }
+signal = { git = "https://github.com/LiGoldragon/signal", rev = "6d4eb74", default-features = false }
+datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526" }
+protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598" }
+rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
+serde_json = "1"
