@@ -81,9 +81,7 @@ impl<'a> Server<'a> {
     /// Answers one JSON-RPC message; a notification has no answer.
     pub fn answer(&mut self, message: &Value) -> Option<Value> {
         let method = message.get("method").and_then(Value::as_str);
-        let Some(id) = message.get("id").cloned() else {
-            return None;
-        };
+        let id = message.get("id").cloned()?;
         if message.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
             return Some(Self::error(id, -32600, "Invalid Request"));
         }
