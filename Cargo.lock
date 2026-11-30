@@ -200,8 +200,8 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "meta-signal-flow"
-version = "0.105.0"
-source = "git+https://github.com/LiGoldragon/meta-signal-flow?rev=03740b3762dc5ba6535e206c69325f98ee7396b4#03740b3762dc5ba6535e206c69325f98ee7396b4"
+version = "0.107.0"
+source = "git+https://github.com/LiGoldragon/meta-signal-flow?rev=9777513b6fc5a6bf72ee8bde772209fb9879b6cd#9777513b6fc5a6bf72ee8bde772209fb9879b6cd"
 dependencies = [
  "datom-codec",
  "ethos-zero 29.0.0",
