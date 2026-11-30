@@ -714,13 +714,13 @@ rec {
       };
       "meta-signal-flow" = rec {
         crateName = "meta-signal-flow";
-        version = "0.93.0";
+        version = "0.105.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-flow";
-          rev = "b3794761f8b3f95867fd6db67452580f50d89974";
-          sha256 = "1h2faksm9c0la2b5gn2jnpcbq6sjwmv4w0k9fd20w9gdanw1rz8y";
+          rev = "03740b3762dc5ba6535e206c69325f98ee7396b4";
+          sha256 = "0xwp0m0qarh592kz440a0mxwqz1bv53njy248fn5n6dzpfgh0bwc";
         };
         libName = "meta_signal_flow";
         dependencies = [
@@ -1365,13 +1365,13 @@ rec {
       };
       "signal-flow" = rec {
         crateName = "signal-flow";
-        version = "0.70.0";
+        version = "0.76.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/signal-flow";
-          rev = "5c858a180213eaed1df9bc47132e3a40ebcbf814";
-          sha256 = "0zy53dr158k6l0xkmnzi0gg23axmhpkpqbi95zx3mg4lhbvjdqw0";
+          rev = "b2adcb59f9f000b2cc5d5120a767fc8019d03c38";
+          sha256 = "1sbvccxzk06b0vwjvlkp461vvqank0i0mh2khiqnj7w7iq4pcqvz";
         };
         libName = "signal_flow";
         dependencies = [
