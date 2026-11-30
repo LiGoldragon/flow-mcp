@@ -1,8 +1,8 @@
 //! The MCP side: newline-delimited JSON-RPC on stdio, two tools.
 
 use crate::{
-    caller::{CallMeta, Caller, ReadsParent},
-    nexus::{NexusSocket, Reply},
+    caller::{CallMeta, Kernel},
+    translator::{Reply, Translator},
 };
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -10,7 +10,7 @@ use std::io::{BufRead, Write};
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const LINE_CAPACITY: usize = 1024 * 1024;
 
-/// The tools this server offers, each one Nexus socket.
+/// The tools this server offers: ordinary requests and meta requests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
     Flow,
@@ -38,7 +38,7 @@ impl Tool {
         json!({ "tools": [
             {
                 "name": "flow",
-                "description": "Send one request to the Flow Nexus, written as the datom the flow command takes, and read its reply. The sender is never written: the harness names the calling thread.",
+                "description": "Send one request to the Flow Nexus, written as the datom the flow command takes, and read its reply. The sender is never written: the translator finds the calling thread from the harness and the kernel, and sends as its Address.",
                 "inputSchema": schema("One Flow Input datom, e.g. Send.{ { Psyche direction Opus } MiddleAbrupt.Notice.«The fix is landed.» }")
             },
             {
@@ -51,9 +51,8 @@ impl Tool {
 }
 
 pub struct Server<'a> {
-    pub ordinary: &'a dyn NexusSocket,
-    pub meta: &'a dyn NexusSocket,
-    pub kernel: &'a dyn ReadsParent,
+    pub translator: &'a Translator<'a>,
+    pub kernel: &'a dyn Kernel,
     initialized: bool,
 }
 
@@ -70,8 +69,8 @@ impl ToolResult {
 }
 
 impl<'a> Server<'a> {
-    pub fn new(ordinary: &'a dyn NexusSocket, meta: &'a dyn NexusSocket, kernel: &'a dyn ReadsParent) -> Self {
-        Self { ordinary, meta, kernel, initialized: false }
+    pub fn new(translator: &'a Translator<'a>, kernel: &'a dyn Kernel) -> Self {
+        Self { translator, kernel, initialized: false }
     }
 
     fn error(id: Value, code: i64, message: &str) -> Value {
@@ -124,12 +123,11 @@ impl<'a> Server<'a> {
                 return Ok(ToolResult { text: refusal.text(), is_error: true });
             }
         };
-        let socket = match tool {
-            Tool::Flow => self.ordinary,
-            Tool::FlowMeta => self.meta,
+        let reply = match tool {
+            Tool::Flow => self.translator.flow(&caller, request.to_owned()),
+            Tool::FlowMeta => self.translator.flow_meta(&caller, request.to_owned()),
         };
-        let reply = socket.call(&caller, request.to_owned());
-        eprintln!("flow-mcp: {tool:?} from {} -> {reply:?}", CallerLine(&caller));
+        eprintln!("flow-mcp: {tool:?} from {caller} -> {reply:?}");
         Ok(match reply {
             Reply::Answered(text) => ToolResult { text, is_error: false },
             Reply::Unsent(text) => ToolResult { text: format!("Unsent: {text}"), is_error: true },
@@ -161,51 +159,30 @@ impl<'a> Server<'a> {
     }
 }
 
-/// The caller, as one log line.
-struct CallerLine<'a>(&'a Caller);
-
-impl std::fmt::Display for CallerLine<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.0 {
-            Caller::Codex(thread) => write!(f, "Codex thread {} of session {}", thread.thread, thread.session),
-            Caller::Claude(process) => write!(f, "Claude process {} started {}", process.pid, process.started),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::caller::KernelProcess;
+    use crate::{
+        caller::tests::claude_tree,
+        translator::tests::{Places, Reached, place},
+    };
     use std::cell::RefCell;
 
-    struct Recording(RefCell<Vec<(Caller, String)>>);
-    impl NexusSocket for Recording {
-        fn call(&self, caller: &Caller, request: String) -> Reply {
-            self.0.borrow_mut().push((caller.clone(), request));
-            Reply::Answered("Sent.k7ph".into())
-        }
-    }
-    struct Parent;
-    impl ReadsParent for Parent {
-        fn parent(&self) -> Result<KernelProcess, String> {
-            Ok(KernelProcess { pid: 9, started: 3 })
-        }
-    }
-
-    fn session(lines: &[Value]) -> (Vec<Value>, Vec<(Caller, String)>) {
-        let ordinary = Recording(RefCell::new(vec![]));
-        let meta = Recording(RefCell::new(vec![]));
-        let mut server = Server::new(&ordinary, &meta, &Parent);
+    fn session(lines: &[Value]) -> (Vec<Value>, Vec<Reached>) {
+        let fake = Places {
+            flows: vec![("next", "{ Mind flowMcp Opus }", "4eb611", "s-1")],
+            ingress: || crate::nexus::Exchange::Answered(signal_flow::Output::Current(signal_flow::Current_Data::Asleep)),
+            reached: RefCell::new(vec![]),
+        };
+        let places = [place("next")];
+        let translator = Translator { places: &places, nexus: &fake };
+        let kernel = claude_tree(100);
+        let mut server = Server::new(&translator, &kernel);
         let input = lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
         let mut output = vec![];
         server.serve(input.as_bytes(), &mut output).unwrap();
-        let answers = String::from_utf8(output)
-            .unwrap()
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
-        (answers, ordinary.0.into_inner())
+        let answers = String::from_utf8(output).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        (answers, fake.reached.into_inner())
     }
 
     fn initialize() -> Vec<Value> {
@@ -216,23 +193,23 @@ mod tests {
     }
 
     #[test]
-    fn a_claude_call_reaches_the_nexus_with_its_parent_process() {
+    fn a_claude_call_sends_as_its_threads_address() {
         let mut lines = initialize();
         lines.push(json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
-            "name":"flow","arguments":{"request":"Queues"},"_meta":{"claudecode/toolUseId":"toolu_1"}}}));
-        let (answers, calls) = session(&lines);
-        assert_eq!(calls, vec![(Caller::Claude(KernelProcess { pid: 9, started: 3 }), "Queues".into())]);
-        assert_eq!(answers[1]["result"]["content"][0]["text"], "Sent.k7ph");
+            "name":"flow","arguments":{"request":"Send.{ { Mind pairReceiver Sol } MiddleAbrupt.Notice.pair }"},
+            "_meta":{"claudecode/toolUseId":"toolu_1"}}}));
+        let (answers, reached) = session(&lines);
         assert_eq!(answers[1]["result"]["isError"], false);
+        assert!(reached.iter().any(|r| matches!(r, Reached::Named(_, sender, _) if sender == "{ Mind flowMcp Opus }")));
     }
 
     #[test]
-    fn an_unstamped_call_never_reaches_the_nexus() {
+    fn an_unstamped_call_reaches_no_place() {
         let mut lines = initialize();
         lines.push(json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
             "name":"flow","arguments":{"request":"Queues"}}}));
-        let (answers, calls) = session(&lines);
-        assert!(calls.is_empty());
+        let (answers, reached) = session(&lines);
+        assert!(reached.is_empty());
         assert_eq!(answers[1]["result"]["isError"], true);
     }
 
@@ -240,9 +217,9 @@ mod tests {
     fn a_sender_argument_is_refused() {
         let mut lines = initialize();
         lines.push(json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
-            "name":"flow","arguments":{"request":"Queues","threadId":"forged"},"_meta":{"claudecode/toolUseId":"t"}}}));
-        let (answers, calls) = session(&lines);
-        assert!(calls.is_empty());
+            "name":"flow","arguments":{"request":"Queues","sender":"{ Psyche direction Opus }"},"_meta":{"claudecode/toolUseId":"t"}}}));
+        let (answers, reached) = session(&lines);
+        assert!(reached.is_empty());
         assert_eq!(answers[1]["error"]["code"], -32602);
     }
 

@@ -1,46 +1,40 @@
-//! The two Flow Nexus sockets, ordinary and meta: a request is read from its
-//! datom text, sent after the contract greeting, and its one reply returned
-//! as datom text.
+//! A place's three sockets: ordinary, meta, and the translator ingress, where
+//! a request travels under the sender this translator names. Each call is
+//! one connection: the contract greeting, the request, its one reply.
 
-use crate::caller::Caller;
-use datom_codec::{Actualizing, Budget, Datomizable, Potential};
-use protos::{Compactable, Protosizable, ReaderBudget};
+use signal_flow::{Address, Contracted, HandshakeReceipt};
 use std::{
     io::{Read, Write},
     os::unix::net::UnixStream,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::Duration,
 };
 
 const FRAME_CAPACITY: usize = 1024 * 1024;
 
-/// What one call to a Nexus socket came to.
+/// One Nexus place: a running version and its sockets.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub name: String,
+    pub ordinary: PathBuf,
+    pub meta: PathBuf,
+    pub ingress: PathBuf,
+}
+
+/// What one exchange with a socket came to.
 #[derive(Debug, PartialEq, Eq)]
-pub enum Reply {
-    /// The Nexus answered; its reply as datom text.
-    Answered(String),
-    /// Refused before anything reached the Nexus.
+pub enum Exchange<T> {
+    /// The Nexus answered.
+    Answered(T),
+    /// Nothing of the request was written.
     Unsent(String),
-    /// Failed after the request may have been written: its effect is
-    /// unknown, and it is not to be retried blindly.
+    /// The request may have been written and its effect is unknown. It is
+    /// never sent again, here or anywhere.
     Uncertain(String),
 }
 
-pub struct Budgets;
-
-impl Budgets {
-    fn reading() -> Budget {
-        Budget {
-            remaining: 65_536,
-            reader: ReaderBudget::try_from(65_536).expect("a constant reader budget"),
-            depth: 0,
-            maximum_depth: 1_024,
-        }
-    }
-}
-
-/// A length-framed Unix socket peer.
-trait Frames {
+/// A length-framed Unix socket peer, as signal frames it.
+pub trait Frames {
     fn write_frame(&mut self, bytes: &[u8]) -> std::io::Result<()>;
     fn read_frame(&mut self) -> Result<Vec<u8>, String>;
 }
@@ -56,7 +50,7 @@ impl Frames for UnixStream {
         self.read_exact(&mut length).map_err(|e| e.to_string())?;
         let length = u32::from_be_bytes(length) as usize;
         if length > FRAME_CAPACITY {
-            return Err("Signal frame exceeds 1 MiB".into());
+            return Err(format!("frame of {length} bytes exceeds {FRAME_CAPACITY}"));
         }
         let mut frame = vec![0; length];
         self.read_exact(&mut frame).map_err(|e| e.to_string())?;
@@ -64,147 +58,230 @@ impl Frames for UnixStream {
     }
 }
 
-/// One Nexus socket and the contract spoken on it, called for one caller.
-pub trait NexusSocket {
-    fn call(&self, caller: &Caller, request: String) -> Reply;
+/// The sockets of the places, as the translator uses them.
+pub trait Nexus {
+    fn ordinary(&self, place: &Place, input: &signal_flow::Input) -> Exchange<signal_flow::Output>;
+    fn meta(&self, place: &Place, input: &meta_signal_flow::Input) -> Exchange<meta_signal_flow::Output>;
+    /// A Send or Remind under the sender this translator names, on the
+    /// place's ingress alone.
+    fn named(&self, place: &Place, sender: &Address, input: &signal_flow::Input) -> Exchange<signal_flow::Output>;
 }
 
-pub struct OrdinarySocket {
-    pub path: PathBuf,
-}
+/// The real sockets.
+pub struct Sockets;
 
-pub struct MetaSocket {
-    pub path: PathBuf,
-}
+/// One open connection, greeted.
+struct Connection(UnixStream);
 
-/// Opens a connection with time limits, so a silent Nexus cannot hold the
-/// server for ever.
-fn connect(path: &PathBuf) -> Result<UnixStream, String> {
-    let peer = UnixStream::connect(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    peer.set_read_timeout(Some(Duration::from_secs(60))).map_err(|e| e.to_string())?;
-    peer.set_write_timeout(Some(Duration::from_secs(10))).map_err(|e| e.to_string())?;
-    Ok(peer)
-}
-
-impl OrdinarySocket {
-    fn streams(input: &signal_flow::Input) -> bool {
-        use signal_flow::Input;
-        matches!(
-            input,
-            Input::Observe(_) | Input::ObserveSends(_) | Input::ObserveSender(_) | Input::ObserveDeliveries(_)
-        )
+impl Connection {
+    fn open(path: &Path) -> Result<UnixStream, String> {
+        let peer = UnixStream::connect(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        peer.set_read_timeout(Some(Duration::from_secs(60))).map_err(|e| e.to_string())?;
+        peer.set_write_timeout(Some(Duration::from_secs(10))).map_err(|e| e.to_string())?;
+        Ok(peer)
     }
 
-    /// Until the Nexus takes a caller-attested send, it names the sender from
-    /// this server's own process: a Claude thread's server runs in its
-    /// thread's pane, a Codex thread's server is shared and names no thread.
-    /// A request whose sender the Nexus would take as Unbound is refused here
-    /// rather than sent so.
-    fn unattributable(caller: &Caller, input: &signal_flow::Input) -> Option<String> {
+    /// Opens and greets with the ordinary contract. Nothing of a request is
+    /// written yet, so every failure here is Unsent.
+    fn ordinary(path: &Path) -> Result<Self, String> {
         use signal_flow::Input;
-        match (caller, input) {
-            (Caller::Codex(_), Input::Send(_) | Input::Remind(_)) => Some(
-                "CallerRefused.NotAttestable: the Flow Nexus does not yet take a Codex thread's sender from this server; nothing was sent".into(),
-            ),
-            _ => None,
-        }
-    }
-
-    fn greet(peer: &mut UnixStream) -> Result<(), String> {
-        use signal_flow::{Contracted, HandshakeReceipt, Input};
+        let mut peer = Self::open(path)?;
         let greeting = rkyv::to_bytes::<rkyv::rancor::Error>(&Input::greeting()).map_err(|e| e.to_string())?;
         peer.write_frame(&greeting).map_err(|e| e.to_string())?;
-        let receipt = rkyv::from_bytes::<HandshakeReceipt, rkyv::rancor::Error>(&peer.read_frame()?)
-            .map_err(|e| format!("ordinary greeting unreadable: {e}"))?;
-        match receipt {
-            HandshakeReceipt::Greeted(digest) if digest == Input::contract_digest() => Ok(()),
+        match Self::receipt(&mut peer)? {
+            HandshakeReceipt::Greeted(digest) if digest == Input::contract_digest() => Ok(Self(peer)),
             receipt => Err(format!("ordinary greeting refused: {receipt:?}")),
         }
     }
-}
 
-impl NexusSocket for OrdinarySocket {
-    fn call(&self, caller: &Caller, request: String) -> Reply {
-        let input = match Potential::<signal_flow::Input>::from(request).actualize(&mut Budgets::reading()) {
-            Ok(input) => input,
-            Err(error) => return Reply::Unsent(format!("invalid Flow Input: {error:?}")),
-        };
-        if Self::streams(&input) {
-            return Reply::Unsent("an Observe stream is not served by this tool; use the flow command".into());
-        }
-        if let Some(refusal) = Self::unattributable(caller, &input) {
-            return Reply::Unsent(refusal);
-        }
-        let mut peer = match connect(&self.path) {
-            Ok(peer) => peer,
-            Err(error) => return Reply::Unsent(format!("Flow Nexus unreachable: {error}")),
-        };
-        if let Err(error) = Self::greet(&mut peer) {
-            return Reply::Unsent(error);
-        }
-        let bytes = match rkyv::to_bytes::<rkyv::rancor::Error>(&input) {
-            Ok(bytes) => bytes,
-            Err(error) => return Reply::Unsent(error.to_string()),
-        };
-        if let Err(error) = peer.write_frame(&bytes) {
-            return Reply::Uncertain(format!("request write failed; its effect is unknown: {error}"));
-        }
-        match peer
-            .read_frame()
-            .and_then(|frame| rkyv::from_bytes::<signal_flow::Output, rkyv::rancor::Error>(&frame).map_err(|e| e.to_string()))
-        {
-            Ok(output) => Reply::Answered(output.datomize(vec![]).protosize().compact()),
-            Err(error) => Reply::Uncertain(format!("reply unread; the request's effect is unknown: {error}")),
-        }
-    }
-}
-
-impl MetaSocket {
-    fn greet(peer: &mut UnixStream) -> Result<(), String> {
+    fn meta(path: &Path) -> Result<Self, String> {
         use meta_signal_flow::Input;
-        use signal::{Contracted, HandshakeReceipt};
+        let mut peer = Self::open(path)?;
         let greeting = Input::greeting();
         let bytes = rkyv::to_bytes::<rkyv::rancor::Error>(&greeting).map_err(|e| e.to_string())?;
         peer.write_frame(&bytes).map_err(|e| e.to_string())?;
-        let receipt = rkyv::from_bytes::<HandshakeReceipt, rkyv::rancor::Error>(&peer.read_frame()?)
-            .map_err(|e| format!("meta greeting unreadable: {e}"))?;
-        match receipt {
-            HandshakeReceipt::Greeted(digest) if digest == greeting.contract_digest => Ok(()),
+        match Self::receipt(&mut peer)? {
+            HandshakeReceipt::Greeted(digest) if digest == greeting.contract_digest => Ok(Self(peer)),
             receipt => Err(format!("meta greeting refused: {receipt:?}")),
+        }
+    }
+
+    fn receipt(peer: &mut UnixStream) -> Result<HandshakeReceipt, String> {
+        rkyv::from_bytes::<HandshakeReceipt, rkyv::rancor::Error>(&peer.read_frame()?)
+            .map_err(|e| format!("greeting receipt unreadable: {e}"))
+    }
+
+    /// Writes the request's frames, then reads its one reply. A failure
+    /// before the first byte of the request is Unsent; any later failure
+    /// is Uncertain.
+    fn exchange<Output>(mut self, frames: &[Vec<u8>]) -> Exchange<Output>
+    where
+        Output: rkyv::Archive,
+        Output::Archived: for<'a> rkyv::bytecheck::CheckBytes<rkyv::api::high::HighValidator<'a, rkyv::rancor::Error>>
+            + rkyv::Deserialize<Output, rkyv::api::high::HighDeserializer<rkyv::rancor::Error>>,
+    {
+        for frame in frames {
+            if let Err(error) = self.0.write_frame(frame) {
+                return Exchange::Uncertain(format!("request write failed; its effect is unknown: {error}"));
+            }
+        }
+        match self
+            .0
+            .read_frame()
+            .and_then(|frame| rkyv::from_bytes::<Output, rkyv::rancor::Error>(&frame).map_err(|e| e.to_string()))
+        {
+            Ok(output) => Exchange::Answered(output),
+            Err(error) => Exchange::Uncertain(format!("reply unread; the request's effect is unknown: {error}")),
         }
     }
 }
 
-impl NexusSocket for MetaSocket {
-    /// A meta request names no sender; its caller is not consulted.
-    fn call(&self, _caller: &Caller, request: String) -> Reply {
-        let input = match Potential::<meta_signal_flow::Input>::from(request).actualize(&mut Budgets::reading()) {
-            Ok(input) => input,
-            Err(error) => return Reply::Unsent(format!("invalid Flow meta Input: {error:?}")),
+/// The frames of a request: each value archived alone, as signal archives it.
+pub struct RequestFrames;
+
+impl RequestFrames {
+    pub fn ordinary(input: &signal_flow::Input) -> Result<Vec<Vec<u8>>, String> {
+        Ok(vec![Self::archive(input)?])
+    }
+
+    /// The sender Address, then the unchanged Input.
+    pub fn named(sender: &Address, input: &signal_flow::Input) -> Result<Vec<Vec<u8>>, String> {
+        Ok(vec![Self::archive(sender)?, Self::archive(input)?])
+    }
+
+    fn archive<T>(value: &T) -> Result<Vec<u8>, String>
+    where
+        T: for<'a> rkyv::Serialize<rkyv::api::high::HighSerializer<rkyv::util::AlignedVec, rkyv::ser::allocator::ArenaHandle<'a>, rkyv::rancor::Error>>,
+    {
+        rkyv::to_bytes::<rkyv::rancor::Error>(value).map(|bytes| bytes.to_vec()).map_err(|e| e.to_string())
+    }
+}
+
+impl Nexus for Sockets {
+    fn ordinary(&self, place: &Place, input: &signal_flow::Input) -> Exchange<signal_flow::Output> {
+        let frames = match RequestFrames::ordinary(input) {
+            Ok(frames) => frames,
+            Err(error) => return Exchange::Unsent(error),
         };
-        if input == meta_signal_flow::Input::ObserveConfiguration {
-            return Reply::Unsent("ObserveConfiguration streams and is not served by this tool".into());
+        match Connection::ordinary(&place.ordinary) {
+            Ok(connection) => connection.exchange(&frames),
+            Err(error) => Exchange::Unsent(format!("place {}: {error}", place.name)),
         }
-        let mut peer = match connect(&self.path) {
-            Ok(peer) => peer,
-            Err(error) => return Reply::Unsent(format!("Flow Nexus meta socket unreachable: {error}")),
+    }
+
+    fn meta(&self, place: &Place, input: &meta_signal_flow::Input) -> Exchange<meta_signal_flow::Output> {
+        let frame = match rkyv::to_bytes::<rkyv::rancor::Error>(input) {
+            Ok(bytes) => bytes.to_vec(),
+            Err(error) => return Exchange::Unsent(error.to_string()),
         };
-        if let Err(error) = Self::greet(&mut peer) {
-            return Reply::Unsent(error);
+        match Connection::meta(&place.meta) {
+            Ok(connection) => connection.exchange(&[frame]),
+            Err(error) => Exchange::Unsent(format!("place {} meta: {error}", place.name)),
         }
-        let bytes = match rkyv::to_bytes::<rkyv::rancor::Error>(&input) {
-            Ok(bytes) => bytes,
-            Err(error) => return Reply::Unsent(error.to_string()),
+    }
+
+    fn named(&self, place: &Place, sender: &Address, input: &signal_flow::Input) -> Exchange<signal_flow::Output> {
+        let frames = match RequestFrames::named(sender, input) {
+            Ok(frames) => frames,
+            Err(error) => return Exchange::Unsent(error),
         };
-        if let Err(error) = peer.write_frame(&bytes) {
-            return Reply::Uncertain(format!("request write failed; its effect is unknown: {error}"));
+        match Connection::ordinary(&place.ingress) {
+            Ok(connection) => connection.exchange(&frames),
+            Err(error) => Exchange::Unsent(format!("place {} ingress: {error}", place.name)),
         }
-        match peer
-            .read_frame()
-            .and_then(|frame| rkyv::from_bytes::<meta_signal_flow::Output, rkyv::rancor::Error>(&frame).map_err(|e| e.to_string()))
-        {
-            Ok(output) => Reply::Answered(output.datomize(vec![]).protosize().compact()),
-            Err(error) => Reply::Uncertain(format!("reply unread; the request's effect is unknown: {error}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{os::unix::net::UnixListener, thread};
+
+    fn place(directory: &Path) -> Place {
+        Place {
+            name: "test".into(),
+            ordinary: directory.join("ordinary.sock"),
+            meta: directory.join("meta.sock"),
+            ingress: directory.join("ingress.sock"),
         }
+    }
+
+    fn scratch() -> PathBuf {
+        let directory = std::env::temp_dir().join(format!("flow-mcp-test-{}-{:?}", std::process::id(), thread::current().id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        directory
+    }
+
+    fn sender() -> Address {
+        use signal_flow::{Aspect, Model, Topic};
+        Address { aspect: Aspect::Mind, topic: Topic("flowMcp".into()), model: Model::Opus }
+    }
+
+    fn send() -> signal_flow::Input {
+        use datom_codec::{Actualizing, Potential};
+        Potential::<signal_flow::Input>::from("Send.{ { Psyche direction Opus } MiddleAbrupt.Notice.«landed» }".to_owned())
+            .actualize(&mut crate::translator::Budgets::reading())
+            .unwrap()
+    }
+
+    /// A fake ingress: greets, keeps every frame it reads, answers `reply`
+    /// or hangs up when `reply` is None.
+    fn ingress(path: PathBuf, frames: usize, reply: Option<signal_flow::Output>) -> thread::JoinHandle<(usize, Vec<Vec<u8>>)> {
+        let listener = UnixListener::bind(&path).unwrap();
+        listener.set_nonblocking(false).unwrap();
+        thread::spawn(move || {
+            let (mut peer, _) = listener.accept().unwrap();
+            let greeting = peer.read_frame().unwrap();
+            let receipt = HandshakeReceipt::Greeted(signal_flow::Input::contract_digest());
+            peer.write_frame(&rkyv::to_bytes::<rkyv::rancor::Error>(&receipt).unwrap()).unwrap();
+            let mut read = vec![greeting];
+            for _ in 0..frames {
+                read.push(peer.read_frame().unwrap());
+            }
+            if let Some(reply) = reply {
+                peer.write_frame(&rkyv::to_bytes::<rkyv::rancor::Error>(&reply).unwrap()).unwrap();
+            }
+            drop(peer);
+            listener.set_nonblocking(true).unwrap();
+            let later = listener.accept().is_ok() as usize;
+            (later, read)
+        })
+    }
+
+    #[test]
+    fn a_named_request_is_the_greeting_the_address_and_the_unchanged_input() {
+        let directory = scratch();
+        let place = place(&directory);
+        let reply = signal_flow::Output::Current(signal_flow::Current_Data::Asleep);
+        let fake = ingress(place.ingress.clone(), 2, Some(reply.clone()));
+        let answer = Sockets.named(&place, &sender(), &send());
+        let (_, frames) = fake.join().unwrap();
+        assert_eq!(answer, Exchange::Answered(reply));
+        assert_eq!(frames[0], rkyv::to_bytes::<rkyv::rancor::Error>(&signal_flow::Input::greeting()).unwrap().to_vec());
+        assert_eq!(frames[1], rkyv::to_bytes::<rkyv::rancor::Error>(&sender()).unwrap().to_vec());
+        assert_eq!(frames[2], rkyv::to_bytes::<rkyv::rancor::Error>(&send()).unwrap().to_vec());
+        assert_eq!(frames[2], RequestFrames::ordinary(&send()).unwrap()[0]);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_reply_lost_after_the_write_is_uncertain_and_never_resent() {
+        let directory = scratch();
+        let place = place(&directory);
+        let fake = ingress(place.ingress.clone(), 2, None);
+        let answer = Sockets.named(&place, &sender(), &send());
+        let (later_connections, _) = fake.join().unwrap();
+        assert!(matches!(answer, Exchange::Uncertain(_)));
+        assert_eq!(later_connections, 0);
+        assert!(!place.ordinary.exists());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn an_absent_ingress_is_unsent_and_nothing_else_is_tried() {
+        let directory = scratch();
+        let place = place(&directory);
+        assert!(matches!(Sockets.named(&place, &sender(), &send()), Exchange::Unsent(_)));
+        std::fs::remove_dir_all(directory).unwrap();
     }
 }
