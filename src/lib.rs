@@ -7,7 +7,7 @@ pub mod identity;
 pub mod nexus;
 pub mod server;
 
-use identity::{CLAUDE_SESSION_VARIABLE, Harness};
+use identity::{FLOW_ID_VARIABLE, Harness};
 use nexus::NexusCall;
 use server::{Server, Tool};
 use std::{env, io, process::ExitCode};
@@ -15,13 +15,7 @@ use std::{env, io, process::ExitCode};
 /// Serves one tool on stdio until the harness closes it.
 pub fn run(tool: Tool, nexus: &dyn NexusCall) -> ExitCode {
     let name = tool.name();
-    let harness = match Harness::at_start(env::var(CLAUDE_SESSION_VARIABLE).ok()) {
-        Ok(harness) => harness,
-        Err(refusal) => {
-            eprintln!("{name}: {}", refusal.text());
-            return ExitCode::FAILURE;
-        }
-    };
+    let harness = Harness::at_start(env::var(FLOW_ID_VARIABLE).ok());
     let mut server = Server::new(tool, nexus, harness);
     match server.serve(io::stdin().lock(), io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,

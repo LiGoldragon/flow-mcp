@@ -12,16 +12,18 @@ by the thread.
 
 ## The FlowId
 
-| harness | how the server knows its thread |
-|---|---|
-| Claude | `CLAUDE_CODE_SESSION_ID`, set on the server when Claude starts it |
-| Codex | `_meta.threadId`, stamped on every call |
+The server sends the exact FlowId the harness gives, whole, never shortened
+and never checked against a claimant. The Nexus resolves its binding or
+answers UnknownFlow.
 
-The server shortens that identifier to the FlowId, as the harness
-repository's flow-id helper mints it: the identifier's dashes are removed and
-six characters taken, from the start for Claude and from character 23 for
-Codex. The full identifier goes no further than the server. A call naming no
-thread is refused, and nothing reaches the Nexus.
+| harness | the FlowId |
+|---|---|
+| Claude | `FLOW_ID`, which Flow exports to the thread and its dedicated server inherits |
+| Codex | the call's `_meta.threadId`, mapped locally to its exact FlowId through the binding Flow establishes; until that handoff exists, the call is refused |
+
+A Codex call is never sent under an inherited `FLOW_ID`, a prefix of its
+thread id, or its thread id itself. A call with no FlowId is refused, and
+nothing reaches the Nexus.
 
 ## Not yet
 

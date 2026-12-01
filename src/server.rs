@@ -181,7 +181,7 @@ mod tests {
 
     fn session(started: Option<&str>, lines: &[Value]) -> (Vec<Value>, Vec<(FlowId, String)>) {
         let nexus = Recording(RefCell::new(vec![]));
-        let harness = Harness::at_start(started.map(str::to_owned)).unwrap();
+        let harness = Harness::at_start(started.map(str::to_owned));
         let mut server = Server::new(Tool::Flow, &nexus, harness);
         let input = lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
         let mut output = vec![];
@@ -201,27 +201,28 @@ mod tests {
         ]
     }
 
-    const CLAUDE_SESSION: &str = "33b43cbf-f76a-55de-a01f-76c863aee844";
+    const GIVEN_FLOW_ID: &str = "33b43c";
 
     #[test]
     fn a_claude_call_reaches_the_nexus_with_its_flow_id() {
         let mut lines = initialize();
         lines.push(json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
             "name":"flow","arguments":{"request":"Queues"},"_meta":{"claudecode/toolUseId":"toolu_1"}}}));
-        let (answers, calls) = session(Some(CLAUDE_SESSION), &lines);
+        let (answers, calls) = session(Some(GIVEN_FLOW_ID), &lines);
         assert_eq!(calls, vec![(FlowId("33b43c".into()), "Queues".into())]);
         assert_eq!(answers[1]["result"]["content"][0]["text"], "Sent.k7ph");
         assert_eq!(answers[1]["result"]["isError"], false);
     }
 
     #[test]
-    fn a_codex_call_reaches_the_nexus_with_its_thread_flow_id() {
+    fn a_codex_call_never_reaches_the_nexus() {
         let mut lines = initialize();
         lines.push(json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
             "name":"flow","arguments":{"request":"Queues"},
-            "_meta":{"threadId":"019ad2f1-7c3e-7000-8a1b-c2d3e4f5a6b7","sessionId":"019ad2f1-7c3e-7000-8a1b-c2d3e4f5a6b7"}}}));
-        let (_, calls) = session(None, &lines);
-        assert_eq!(calls, vec![(FlowId("3e4f5a".into()), "Queues".into())]);
+            "_meta":{"threadId":"019ad2f1-7c3e-7000-8a1b-c2d3e4f5a6b7"}}}));
+        let (answers, calls) = session(Some(GIVEN_FLOW_ID), &lines);
+        assert!(calls.is_empty());
+        assert_eq!(answers[1]["result"]["isError"], true);
     }
 
     #[test]
@@ -239,18 +240,18 @@ mod tests {
         let mut lines = initialize();
         lines.push(json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{
             "name":"flow","arguments":{"request":"Queues","threadId":"forged"}}}));
-        let (answers, calls) = session(Some(CLAUDE_SESSION), &lines);
+        let (answers, calls) = session(Some(GIVEN_FLOW_ID), &lines);
         assert!(calls.is_empty());
         assert_eq!(answers[1]["error"]["code"], -32602);
     }
 
     #[test]
     fn the_one_tool_is_listed_after_initialization_only() {
-        let (answers, _) = session(Some(CLAUDE_SESSION), &[json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})]);
+        let (answers, _) = session(Some(GIVEN_FLOW_ID), &[json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})]);
         assert_eq!(answers[0]["error"]["code"], -32002);
         let mut lines = initialize();
         lines.push(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
-        let (answers, _) = session(Some(CLAUDE_SESSION), &lines);
+        let (answers, _) = session(Some(GIVEN_FLOW_ID), &lines);
         assert_eq!(answers[1]["result"]["tools"].as_array().unwrap().len(), 1);
         assert_eq!(answers[1]["result"]["tools"][0]["name"], "flow");
     }
