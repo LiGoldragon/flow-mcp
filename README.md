@@ -19,10 +19,11 @@ answers UnknownFlow.
 | harness | the FlowId |
 |---|---|
 | Claude | `FLOW_ID`, which Flow exports to the thread and its dedicated server inherits |
-| Codex | the call's `_meta.threadId`, mapped locally to its exact FlowId through the binding Flow establishes; until that handoff exists, the call is refused |
+| Codex | the call's `_meta.threadId`, looked up in Flow's binding view: `FLOW_MCP_CODEX_BINDINGS` names its absolute path, a JSON array of `[native thread id, FlowId]` pairs, read on every call; exactly one exact match names the FlowId |
 
 A Codex call is never sent under an inherited `FLOW_ID`, a prefix of its
-thread id, or its thread id itself. A call with no FlowId is refused, and
+thread id, or its thread id itself. A missing or unreadable view, an unbound
+thread, or a thread bound twice is refused before any socket is opened. A call with no FlowId is refused, and
 nothing reaches the Nexus.
 
 ## Not yet

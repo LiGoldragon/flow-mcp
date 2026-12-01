@@ -181,7 +181,7 @@ mod tests {
 
     fn session(started: Option<&str>, lines: &[Value]) -> (Vec<Value>, Vec<(FlowId, String)>) {
         let nexus = Recording(RefCell::new(vec![]));
-        let harness = Harness::at_start(started.map(str::to_owned));
+        let harness = Harness::at_start(started.map(str::to_owned), None);
         let mut server = Server::new(Tool::Flow, &nexus, harness);
         let input = lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
         let mut output = vec![];
