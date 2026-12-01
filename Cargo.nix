@@ -481,8 +481,14 @@ rec {
             path = "src/main.rs";
             requiredFeatures = [ ];
           }
+          {
+            name = "flow-meta-mcp";
+            path = "src/bin/flow-meta-mcp.rs";
+            requiredFeatures = [ ];
+          }
         ];
         src = lib.cleanSourceWith { filter = sourceFilter;  src = ./.; };
+        libName = "flow_mcp";
         dependencies = [
           {
             name = "datom-codec";

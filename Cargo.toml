@@ -6,7 +6,7 @@ rust-version = "1.89"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LiGoldragon/flow-mcp"
 publish = false
-description = "A stdio MCP server giving a thread the flow and flow-meta requests as tools."
+description = "flow MCP: the Flow Nexus, as a harness sees it; one tool beside each thread."
 
 [lints.rust]
 unsafe_code = "forbid"

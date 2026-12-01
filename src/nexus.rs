@@ -1,20 +1,16 @@
-//! The two Flow Nexus sockets, ordinary and meta: a request is read from its
-//! datom text, sent after the contract greeting, and its one reply returned
-//! as datom text.
+//! The Flow Nexus, as this server reaches it: a request is read from its
+//! datom text, wrapped with the caller's FlowId, carried to the Nexus, and
+//! its one reply returned as datom text.
+//!
+//! How a FromFlowId reaches the Nexus, its socket and its greeting, is not
+//! yet decided; until it is, the one ingress is `Undecided`, which sends
+//! nothing.
 
-use crate::caller::Caller;
-use datom_codec::{Actualizing, Budget, Datomizable, Potential};
-use protos::{Compactable, Protosizable, ReaderBudget};
-use std::{
-    io::{Read, Write},
-    os::unix::net::UnixStream,
-    path::PathBuf,
-    time::Duration,
-};
+use crate::identity::FlowId;
+use datom_codec::{Actualizing, Budget, Potential};
+use protos::ReaderBudget;
 
-const FRAME_CAPACITY: usize = 1024 * 1024;
-
-/// What one call to a Nexus socket came to.
+/// What one call to the Nexus came to.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Reply {
     /// The Nexus answered; its reply as datom text.
@@ -26,68 +22,40 @@ pub enum Reply {
     Uncertain(String),
 }
 
-pub struct Budgets;
+/// One input of a Nexus Signal, with the FlowId of the thread it comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FromFlowId<Input> {
+    pub flow_id: FlowId,
+    pub input: Input,
+}
 
-impl Budgets {
-    fn reading() -> Budget {
-        Budget {
-            remaining: 65_536,
-            reader: ReaderBudget::try_from(65_536).expect("a constant reader budget"),
-            depth: 0,
-            maximum_depth: 1_024,
-        }
+/// A Signal this server carries: the regular one or the meta one.
+pub trait Contract {
+    type Input;
+    /// The Input's name, for a refusal.
+    const NAME: &'static str;
+    /// An input answered by a stream, which one tool call cannot return.
+    fn streams(input: &Self::Input) -> bool;
+    fn read(text: String) -> Result<Self::Input, String>;
+}
+
+pub struct Ordinary;
+pub struct Meta;
+
+fn reading_budget() -> Budget {
+    Budget {
+        remaining: 65_536,
+        reader: ReaderBudget::try_from(65_536).expect("a constant reader budget"),
+        depth: 0,
+        maximum_depth: 1_024,
     }
 }
 
-/// A length-framed Unix socket peer.
-trait Frames {
-    fn write_frame(&mut self, bytes: &[u8]) -> std::io::Result<()>;
-    fn read_frame(&mut self) -> Result<Vec<u8>, String>;
-}
+impl Contract for Ordinary {
+    type Input = signal_flow::Input;
+    const NAME: &'static str = "Flow Input";
 
-impl Frames for UnixStream {
-    fn write_frame(&mut self, bytes: &[u8]) -> std::io::Result<()> {
-        self.write_all(&(bytes.len() as u32).to_be_bytes())?;
-        self.write_all(bytes)
-    }
-
-    fn read_frame(&mut self) -> Result<Vec<u8>, String> {
-        let mut length = [0; 4];
-        self.read_exact(&mut length).map_err(|e| e.to_string())?;
-        let length = u32::from_be_bytes(length) as usize;
-        if length > FRAME_CAPACITY {
-            return Err("Signal frame exceeds 1 MiB".into());
-        }
-        let mut frame = vec![0; length];
-        self.read_exact(&mut frame).map_err(|e| e.to_string())?;
-        Ok(frame)
-    }
-}
-
-/// One Nexus socket and the contract spoken on it, called for one caller.
-pub trait NexusSocket {
-    fn call(&self, caller: &Caller, request: String) -> Reply;
-}
-
-pub struct OrdinarySocket {
-    pub path: PathBuf,
-}
-
-pub struct MetaSocket {
-    pub path: PathBuf,
-}
-
-/// Opens a connection with time limits, so a silent Nexus cannot hold the
-/// server for ever.
-fn connect(path: &PathBuf) -> Result<UnixStream, String> {
-    let peer = UnixStream::connect(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    peer.set_read_timeout(Some(Duration::from_secs(60))).map_err(|e| e.to_string())?;
-    peer.set_write_timeout(Some(Duration::from_secs(10))).map_err(|e| e.to_string())?;
-    Ok(peer)
-}
-
-impl OrdinarySocket {
-    fn streams(input: &signal_flow::Input) -> bool {
+    fn streams(input: &Self::Input) -> bool {
         use signal_flow::Input;
         matches!(
             input,
@@ -95,116 +63,101 @@ impl OrdinarySocket {
         )
     }
 
-    /// Until the Nexus takes a caller-attested send, it names the sender from
-    /// this server's own process: a Claude thread's server runs in its
-    /// thread's pane, a Codex thread's server is shared and names no thread.
-    /// A request whose sender the Nexus would take as Unbound is refused here
-    /// rather than sent so.
-    fn unattributable(caller: &Caller, input: &signal_flow::Input) -> Option<String> {
-        use signal_flow::Input;
-        match (caller, input) {
-            (Caller::Codex(_), Input::Send(_) | Input::Remind(_)) => Some(
-                "CallerRefused.NotAttestable: the Flow Nexus does not yet take a Codex thread's sender from this server; nothing was sent".into(),
-            ),
-            _ => None,
-        }
-    }
-
-    fn greet(peer: &mut UnixStream) -> Result<(), String> {
-        use signal_flow::{Contracted, HandshakeReceipt, Input};
-        let greeting = rkyv::to_bytes::<rkyv::rancor::Error>(&Input::greeting()).map_err(|e| e.to_string())?;
-        peer.write_frame(&greeting).map_err(|e| e.to_string())?;
-        let receipt = rkyv::from_bytes::<HandshakeReceipt, rkyv::rancor::Error>(&peer.read_frame()?)
-            .map_err(|e| format!("ordinary greeting unreadable: {e}"))?;
-        match receipt {
-            HandshakeReceipt::Greeted(digest) if digest == Input::contract_digest() => Ok(()),
-            receipt => Err(format!("ordinary greeting refused: {receipt:?}")),
-        }
+    fn read(text: String) -> Result<Self::Input, String> {
+        Potential::<Self::Input>::from(text).actualize(&mut reading_budget()).map_err(|error| format!("{error:?}"))
     }
 }
 
-impl NexusSocket for OrdinarySocket {
-    fn call(&self, caller: &Caller, request: String) -> Reply {
-        let input = match Potential::<signal_flow::Input>::from(request).actualize(&mut Budgets::reading()) {
+impl Contract for Meta {
+    type Input = meta_signal_flow::Input;
+    const NAME: &'static str = "Flow meta Input";
+
+    fn streams(input: &Self::Input) -> bool {
+        *input == meta_signal_flow::Input::ObserveConfiguration
+    }
+
+    fn read(text: String) -> Result<Self::Input, String> {
+        Potential::<Self::Input>::from(text).actualize(&mut reading_budget()).map_err(|error| format!("{error:?}"))
+    }
+}
+
+/// The way a FromFlowId reaches the Nexus and its reply comes back.
+pub trait Ingress<C: Contract> {
+    fn carry(&self, request: FromFlowId<C::Input>) -> Reply;
+}
+
+/// The ingress before the wire is decided: nothing is sent.
+pub struct Undecided;
+
+impl<C: Contract> Ingress<C> for Undecided {
+    fn carry(&self, _request: FromFlowId<C::Input>) -> Reply {
+        Reply::Unsent("the Flow Nexus takes no FromFlowId yet; nothing was sent".into())
+    }
+}
+
+/// One Nexus Signal, reached through one ingress.
+pub struct Nexus<'a, C: Contract> {
+    pub ingress: &'a dyn Ingress<C>,
+}
+
+/// A Nexus as the server calls it: a request's text, from one FlowId.
+pub trait NexusCall {
+    fn call(&self, flow_id: FlowId, request: String) -> Reply;
+}
+
+impl<C: Contract> NexusCall for Nexus<'_, C> {
+    fn call(&self, flow_id: FlowId, request: String) -> Reply {
+        let input = match C::read(request) {
             Ok(input) => input,
-            Err(error) => return Reply::Unsent(format!("invalid Flow Input: {error:?}")),
+            Err(error) => return Reply::Unsent(format!("invalid {}: {error}", C::NAME)),
         };
-        if Self::streams(&input) {
-            return Reply::Unsent("an Observe stream is not served by this tool; use the flow command".into());
+        if C::streams(&input) {
+            return Reply::Unsent("a stream is not served by this tool; nothing was sent".into());
         }
-        if let Some(refusal) = Self::unattributable(caller, &input) {
-            return Reply::Unsent(refusal);
-        }
-        let mut peer = match connect(&self.path) {
-            Ok(peer) => peer,
-            Err(error) => return Reply::Unsent(format!("Flow Nexus unreachable: {error}")),
-        };
-        if let Err(error) = Self::greet(&mut peer) {
-            return Reply::Unsent(error);
-        }
-        let bytes = match rkyv::to_bytes::<rkyv::rancor::Error>(&input) {
-            Ok(bytes) => bytes,
-            Err(error) => return Reply::Unsent(error.to_string()),
-        };
-        if let Err(error) = peer.write_frame(&bytes) {
-            return Reply::Uncertain(format!("request write failed; its effect is unknown: {error}"));
-        }
-        match peer
-            .read_frame()
-            .and_then(|frame| rkyv::from_bytes::<signal_flow::Output, rkyv::rancor::Error>(&frame).map_err(|e| e.to_string()))
-        {
-            Ok(output) => Reply::Answered(output.datomize(vec![]).protosize().compact()),
-            Err(error) => Reply::Uncertain(format!("reply unread; the request's effect is unknown: {error}")),
-        }
+        self.ingress.carry(FromFlowId { flow_id, input })
     }
 }
 
-impl MetaSocket {
-    fn greet(peer: &mut UnixStream) -> Result<(), String> {
-        use meta_signal_flow::Input;
-        use signal::{Contracted, HandshakeReceipt};
-        let greeting = Input::greeting();
-        let bytes = rkyv::to_bytes::<rkyv::rancor::Error>(&greeting).map_err(|e| e.to_string())?;
-        peer.write_frame(&bytes).map_err(|e| e.to_string())?;
-        let receipt = rkyv::from_bytes::<HandshakeReceipt, rkyv::rancor::Error>(&peer.read_frame()?)
-            .map_err(|e| format!("meta greeting unreadable: {e}"))?;
-        match receipt {
-            HandshakeReceipt::Greeted(digest) if digest == greeting.contract_digest => Ok(()),
-            receipt => Err(format!("meta greeting refused: {receipt:?}")),
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    struct Recording(RefCell<Vec<FromFlowId<signal_flow::Input>>>);
+
+    impl Ingress<Ordinary> for Recording {
+        fn carry(&self, request: FromFlowId<signal_flow::Input>) -> Reply {
+            self.0.borrow_mut().push(request);
+            Reply::Answered("Sent.k7ph".into())
         }
     }
-}
 
-impl NexusSocket for MetaSocket {
-    /// A meta request names no sender; its caller is not consulted.
-    fn call(&self, _caller: &Caller, request: String) -> Reply {
-        let input = match Potential::<meta_signal_flow::Input>::from(request).actualize(&mut Budgets::reading()) {
-            Ok(input) => input,
-            Err(error) => return Reply::Unsent(format!("invalid Flow meta Input: {error:?}")),
-        };
-        if input == meta_signal_flow::Input::ObserveConfiguration {
-            return Reply::Unsent("ObserveConfiguration streams and is not served by this tool".into());
-        }
-        let mut peer = match connect(&self.path) {
-            Ok(peer) => peer,
-            Err(error) => return Reply::Unsent(format!("Flow Nexus meta socket unreachable: {error}")),
-        };
-        if let Err(error) = Self::greet(&mut peer) {
-            return Reply::Unsent(error);
-        }
-        let bytes = match rkyv::to_bytes::<rkyv::rancor::Error>(&input) {
-            Ok(bytes) => bytes,
-            Err(error) => return Reply::Unsent(error.to_string()),
-        };
-        if let Err(error) = peer.write_frame(&bytes) {
-            return Reply::Uncertain(format!("request write failed; its effect is unknown: {error}"));
-        }
-        match peer
-            .read_frame()
-            .and_then(|frame| rkyv::from_bytes::<meta_signal_flow::Output, rkyv::rancor::Error>(&frame).map_err(|e| e.to_string()))
-        {
-            Ok(output) => Reply::Answered(output.datomize(vec![]).protosize().compact()),
-            Err(error) => Reply::Uncertain(format!("reply unread; the request's effect is unknown: {error}")),
-        }
+    #[test]
+    fn a_request_is_carried_inside_its_flow_id() {
+        let ingress = Recording(RefCell::new(vec![]));
+        let nexus = Nexus::<Ordinary> { ingress: &ingress };
+        let reply = nexus.call(
+            FlowId("33b43c".into()),
+            "Send.{ { Psyche direction Opus } MiddleAbrupt.Notice.«The fix is landed.» }".into(),
+        );
+        assert_eq!(reply, Reply::Answered("Sent.k7ph".into()));
+        let carried = ingress.0.into_inner();
+        assert_eq!(carried.len(), 1);
+        assert_eq!(carried[0].flow_id, FlowId("33b43c".into()));
+        assert!(matches!(carried[0].input, signal_flow::Input::Send(_)));
+    }
+
+    #[test]
+    fn an_unreadable_request_is_not_carried() {
+        let ingress = Recording(RefCell::new(vec![]));
+        let nexus = Nexus::<Ordinary> { ingress: &ingress };
+        assert!(matches!(nexus.call(FlowId("33b43c".into()), "Send.{".into()), Reply::Unsent(_)));
+        assert!(ingress.0.into_inner().is_empty());
+    }
+
+    #[test]
+    fn the_undecided_ingress_sends_nothing() {
+        let nexus = Nexus::<Meta> { ingress: &Undecided };
+        assert!(matches!(nexus.call(FlowId("33b43c".into()), "Configuration".into()), Reply::Unsent(_)));
     }
 }

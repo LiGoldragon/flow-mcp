@@ -1,29 +1,30 @@
-# flow-mcp
+# flow MCP
 
-A stdio MCP server that gives a thread the Flow Nexus's requests as two tools:
-`flow`, the datom the `flow` command takes, and `flow_meta`, the datom
-`flow-meta` takes. Each tool's one argument is `request`, that datom; the reply
-is the Nexus's reply as datom text.
+One flow MCP runs beside each thread, started by its harness. The thread calls
+its one tool, `flow`, with a flow datom, the same it would give the flow
+command. The server sends that input to the Flow Nexus inside a FromFlowId
+that carries the thread's FlowId, and returns the answer as a datom.
+flow-meta MCP, the binary `flow-meta-mcp`, does the same for the meta Signal,
+with its one tool `flow_meta`.
 
-    flow-mcp <ordinary-socket> <meta-socket>
+The tool's one argument is `request`, the datom. The sender is never written
+by the thread.
 
-The harness's MCP configuration names the sockets. No environment variable
-decides anything.
+## The FlowId
 
-## The caller
+| harness | how the server knows its thread |
+|---|---|
+| Claude | `CLAUDE_CODE_SESSION_ID`, set on the server when Claude starts it |
+| Codex | `_meta.threadId`, stamped on every call |
 
-The caller is never written by the model. It is taken from the harness's
-stamp on each `tools/call`, or from the kernel.
+The server shortens that identifier to the FlowId, as the harness
+repository's flow-id helper mints it: the identifier's dashes are removed and
+six characters taken, from the start for Claude and from character 23 for
+Codex. The full identifier goes no further than the server. A call naming no
+thread is refused, and nothing reaches the Nexus.
 
-- **Codex** stamps `_meta.threadId` and `_meta.sessionId` on every call.
-- **Claude Code** stamps no session id. Its caller is this server's parent
-  process, the Claude process, named by pid and start time.
-- **A call with neither stamp** is refused before anything reaches the Nexus.
+## Not yet
 
-Until the Nexus takes a caller-attested send, it names the sender from this
-server's own process. That works for Claude, whose server runs inside its
-thread's process tree. Codex shares one server across threads, so a Codex
-`Send` or `Remind` is refused here rather than sent as Unbound.
-
-The contract pins are those of the Nexus the server talks to. A mismatched
-Nexus refuses the greeting, and nothing is sent.
+How a FromFlowId reaches the Nexus, its socket and greeting, is a design
+decision not yet made. Until it is, the server's ingress is `Undecided`: every
+well-formed request is answered `Unsent` and nothing is sent.
