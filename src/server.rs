@@ -25,7 +25,7 @@ impl Tool {
         }
     }
 
-    fn server_name(self) -> &'static str {
+    pub fn server_name(self) -> &'static str {
         match self {
             Self::Flow => "flow-mcp",
             Self::FlowMeta => "flow-meta-mcp",

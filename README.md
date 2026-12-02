@@ -26,8 +26,16 @@ thread id, or its thread id itself. A missing or unreadable view, an unbound
 thread, or a thread bound twice is refused before any socket is opened. A call with no FlowId is refused, and
 nothing reaches the Nexus.
 
-## Not yet
+## The wire
 
-How a FromFlowId reaches the Nexus, its socket and greeting, is a design
-decision not yet made. Until it is, the server's ingress is `Undecided`: every
-well-formed request is answered `Unsent` and nothing is sent.
+Each server greets its socket's paired entrance with
+`<FromFlowId as signal::Contracted>::greeting()` from flow-mcp-signal
+(`ordinary` or `meta`), and requires Greeted with that digest. It sends the
+FromFlowId, framed as a 4-byte big-endian length and the rkyv bytes, and
+reads one Reply. Answered prints the Signal's Output as datom text, and
+UnknownFlow prints `UnknownFlow.<id>`.
+
+    flow-mcp <ordinary-socket>
+    flow-meta-mcp <meta-socket>
+
+Streaming inputs are refused, because one tool call cannot return a stream.

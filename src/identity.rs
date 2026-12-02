@@ -17,35 +17,39 @@ pub const CODEX_BINDINGS_VARIABLE: &str = "FLOW_MCP_CODEX_BINDINGS";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FlowId(pub String);
 
-/// How this server learns its thread.
-pub struct Harness {
-    /// The FlowId a Claude thread's dedicated server inherits.
-    started: Option<FlowId>,
-    /// Where a Codex call's thread is looked up.
-    codex: Option<CodexBindings>,
+/// How this server learns its thread, fixed when the harness starts it.
+pub enum Harness {
+    /// A Claude thread's dedicated server: the FlowId it inherits.
+    Claude(FlowId),
+    /// A Codex server, which may serve several threads: each call is named
+    /// only by its thread's binding, never by an inherited FlowId.
+    Codex(CodexBindings),
+    /// Given neither.
+    Unnamed,
 }
 
 impl Harness {
+    /// A binding view named makes the server a Codex one, whatever FlowId
+    /// it may have inherited by accident.
     pub fn at_start(flow_id: Option<String>, codex_bindings: Option<String>) -> Self {
-        Self {
-            started: flow_id.filter(|flow_id| !flow_id.is_empty()).map(FlowId),
-            codex: codex_bindings.map(|path| CodexBindings { path: PathBuf::from(path) }),
+        match (codex_bindings, flow_id.filter(|flow_id| !flow_id.is_empty())) {
+            (Some(path), _) => Self::Codex(CodexBindings { path: PathBuf::from(path) }),
+            (None, Some(flow_id)) => Self::Claude(FlowId(flow_id)),
+            (None, None) => Self::Unnamed,
         }
     }
 
     /// The FlowId of one tools/call.
-    ///
-    /// A call stamped with a Codex thread is named only by that thread's
-    /// binding: one Codex server may serve several threads, so an inherited
-    /// FlowId is never used for it.
     pub fn flow_id(&self, meta: &Value) -> Result<FlowId, CallerRefusal> {
-        match (meta.get("threadId"), &self.started) {
-            (Some(thread), _) => {
-                let thread = thread.as_str().ok_or(CallerRefusal::CodexThreadUnreadable)?;
-                self.codex.as_ref().ok_or(CallerRefusal::CodexBindingsUnnamed)?.flow_id(thread)
+        let thread = meta.get("threadId");
+        match (self, thread) {
+            (Self::Codex(bindings), Some(thread)) => {
+                bindings.flow_id(thread.as_str().ok_or(CallerRefusal::CodexThreadUnreadable)?)
             }
-            (None, Some(started)) => Ok(started.clone()),
-            (None, None) => Err(CallerRefusal::Unnamed),
+            (Self::Codex(_), None) => Err(CallerRefusal::CodexThreadUnnamed),
+            (Self::Claude(_), Some(_)) => Err(CallerRefusal::CodexBindingsUnnamed),
+            (Self::Claude(flow_id), None) => Ok(flow_id.clone()),
+            (Self::Unnamed, _) => Err(CallerRefusal::Unnamed),
         }
     }
 }
@@ -80,6 +84,8 @@ impl CodexBindings {
 pub enum CallerRefusal {
     /// The harness gave no FlowId.
     Unnamed,
+    /// A call to a Codex server names no thread.
+    CodexThreadUnnamed,
     /// The call's threadId is not a string.
     CodexThreadUnreadable,
     /// No Codex binding view was named to this server.
@@ -96,6 +102,7 @@ impl CallerRefusal {
     pub fn text(&self) -> String {
         let reason = match self {
             Self::Unnamed => "Unnamed: the harness gave no FlowId",
+            Self::CodexThreadUnnamed => "CodexThreadUnnamed: the call to this Codex server names no thread",
             Self::CodexThreadUnreadable => "CodexThreadUnreadable: the call's threadId is not a string",
             Self::CodexBindingsUnnamed => "CodexBindingsUnnamed: no Codex binding view was named to this server",
             Self::CodexBindingsUnreadable => "CodexBindingsUnreadable: the Codex binding view could not be read",
@@ -161,7 +168,7 @@ mod tests {
     }
 
     #[test]
-    fn a_codex_thread_never_falls_back_to_the_inherited_flow_id() {
+    fn a_claude_server_refuses_a_codex_thread() {
         let harness = Harness::at_start(Some("33b43c".into()), None);
         assert_eq!(harness.flow_id(&json!({ "threadId": THREAD })), Err(CallerRefusal::CodexBindingsUnnamed));
     }
@@ -188,6 +195,12 @@ mod tests {
         assert_eq!(missing.flow_id(&call), Err(CallerRefusal::CodexBindingsUnreadable));
         let relative = Harness::at_start(None, Some("bindings.json".into()));
         assert_eq!(relative.flow_id(&call), Err(CallerRefusal::CodexBindingsUnreadable));
+    }
+
+    #[test]
+    fn a_codex_server_never_falls_back_to_an_inherited_flow_id() {
+        let (_view, harness) = codex(&format!(r#"[["{THREAD}","3e4f5a"]]"#));
+        assert_eq!(harness.flow_id(&json!({})), Err(CallerRefusal::CodexThreadUnnamed));
     }
 
     #[test]

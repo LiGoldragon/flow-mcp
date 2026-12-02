@@ -8,15 +8,23 @@ pub mod nexus;
 pub mod server;
 
 use identity::{CODEX_BINDINGS_VARIABLE, FLOW_ID_VARIABLE, Harness};
-use nexus::NexusCall;
+use nexus::{Contract, Nexus, Socket};
 use server::{Server, Tool};
-use std::{env, io, process::ExitCode};
+use std::{env, io, path::PathBuf, process::ExitCode};
 
-/// Serves one tool on stdio until the harness closes it.
-pub fn run(tool: Tool, nexus: &dyn NexusCall) -> ExitCode {
+/// Serves one tool on stdio until the harness closes it. The one argument is
+/// the socket the Nexus serves that tool's Signal on.
+pub fn run<C: Contract>(tool: Tool) -> ExitCode {
     let name = tool.name();
+    let arguments = env::args().skip(1).collect::<Vec<_>>();
+    let [socket] = arguments.as_slice() else {
+        eprintln!("usage: {} <socket>", tool.server_name());
+        return ExitCode::from(2);
+    };
+    let socket = Socket { path: PathBuf::from(socket) };
+    let nexus = Nexus::<C> { ingress: &socket };
     let harness = Harness::at_start(env::var(FLOW_ID_VARIABLE).ok(), env::var(CODEX_BINDINGS_VARIABLE).ok());
-    let mut server = Server::new(tool, nexus, harness);
+    let mut server = Server::new(tool, &nexus, harness);
     match server.serve(io::stdin().lock(), io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
