@@ -124,7 +124,7 @@ dependencies = [
 
 [[package]]
 name = "flow-mcp"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "datom-codec",
  "flow-ethos",
@@ -139,8 +139,8 @@ dependencies = [
 
 [[package]]
 name = "flow-mcp-signal"
-version = "0.1.0"
-source = "git+https://github.com/LiGoldragon/flow?rev=ffc667426f0504bd6ab1bddda9a8f74c26c690ad#ffc667426f0504bd6ab1bddda9a8f74c26c690ad"
+version = "0.2.0"
+source = "git+https://github.com/LiGoldragon/flow?rev=fbb9266b1622060248b12b362cf9518e0bbc32e8#fbb9266b1622060248b12b362cf9518e0bbc32e8"
 dependencies = [
  "datom-codec",
  "ethos-zero 29.0.0",
@@ -217,8 +217,8 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "meta-signal-flow"
-version = "0.109.0"
-source = "git+https://github.com/LiGoldragon/meta-signal-flow?rev=e7ab5a55ba422d1e4ba8d99e15ffd18fc97cfd83#e7ab5a55ba422d1e4ba8d99e15ffd18fc97cfd83"
+version = "0.110.0"
+source = "git+https://github.com/LiGoldragon/meta-signal-flow?rev=d3f493542a017659f63ca6a8cd637ad5671c8e0b#d3f493542a017659f63ca6a8cd637ad5671c8e0b"
 dependencies = [
  "datom-codec",
  "ethos-zero 29.0.0",

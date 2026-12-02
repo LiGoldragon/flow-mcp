@@ -473,7 +473,7 @@ rec {
       };
       "flow-mcp" = rec {
         crateName = "flow-mcp";
-        version = "0.2.2";
+        version = "0.2.3";
         edition = "2024";
         crateBin = [
           {
@@ -539,13 +539,13 @@ rec {
       };
       "flow-mcp-signal" = rec {
         crateName = "flow-mcp-signal";
-        version = "0.1.0";
+        version = "0.2.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/flow";
-          rev = "ffc667426f0504bd6ab1bddda9a8f74c26c690ad";
-          sha256 = "0lmlj0aqhzrd4c5mg8hc1h8g90l8f02ahfnfsbyy0zxpk9jr6j6a";
+          rev = "fbb9266b1622060248b12b362cf9518e0bbc32e8";
+          sha256 = "0fbj7bk8g73j5krhil9c6yi5qhi70nx1iqxiky62sxxxndzjibbp";
         };
         libName = "flow_mcp_signal";
         dependencies = [
@@ -790,13 +790,13 @@ rec {
       };
       "meta-signal-flow" = rec {
         crateName = "meta-signal-flow";
-        version = "0.109.0";
+        version = "0.110.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-flow";
-          rev = "e7ab5a55ba422d1e4ba8d99e15ffd18fc97cfd83";
-          sha256 = "0378gfwr5c35xsymzdh4bwlys0j3wpb1saap1nsnnz67i5gs1nid";
+          rev = "d3f493542a017659f63ca6a8cd637ad5671c8e0b";
+          sha256 = "00n2x5dg9w2ysxv5akrh4bcl0cz3rvdyb0d5adh59kc8gkp2y6h8";
         };
         libName = "meta_signal_flow";
         dependencies = [

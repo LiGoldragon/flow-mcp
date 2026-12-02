@@ -1,6 +1,6 @@
 [package]
 name = "flow-mcp"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -14,17 +14,17 @@ unsafe_code = "forbid"
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 
-# The pins are those of Flow ffc66742 (candidate/from-flow-id-0.61.0-03p1),
+# The pins are those of Flow fbb9266b (0.62.1) and meta-signal-flow d3f4935 (0.110.0),
 # whose flow-mcp-signal leaf defines the paired FromFlowId entrances.
 [dependencies]
 signal-flow = { git = "https://github.com/LiGoldragon/signal-flow", rev = "b2adcb59f9f000b2cc5d5120a767fc8019d03c38", features = ["datom"] }
-meta-signal-flow = { git = "https://github.com/LiGoldragon/meta-signal-flow", rev = "e7ab5a55ba422d1e4ba8d99e15ffd18fc97cfd83", features = ["datom"] }
+meta-signal-flow = { git = "https://github.com/LiGoldragon/meta-signal-flow", rev = "d3f493542a017659f63ca6a8cd637ad5671c8e0b", features = ["datom"] }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "6d4eb74", default-features = false }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526" }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 serde_json = "1"
-flow-mcp-signal = { git = "https://github.com/LiGoldragon/flow", rev = "ffc667426f0504bd6ab1bddda9a8f74c26c690ad", features = ["datom"] }
+flow-mcp-signal = { git = "https://github.com/LiGoldragon/flow", rev = "fbb9266b1622060248b12b362cf9518e0bbc32e8", features = ["datom"] }
 flow-ethos = { git = "https://github.com/LiGoldragon/flow", rev = "ffc667426f0504bd6ab1bddda9a8f74c26c690ad", default-features = false, features = ["datom"] }
 
 # signal-flow and meta-signal-flow take flow-ethos from an earlier Flow
