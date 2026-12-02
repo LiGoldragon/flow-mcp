@@ -124,7 +124,7 @@ dependencies = [
 
 [[package]]
 name = "flow-mcp"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "datom-codec",
  "flow-ethos",

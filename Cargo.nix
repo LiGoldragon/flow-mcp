@@ -473,7 +473,7 @@ rec {
       };
       "flow-mcp" = rec {
         crateName = "flow-mcp";
-        version = "0.2.1";
+        version = "0.2.2";
         edition = "2024";
         crateBin = [
           {
