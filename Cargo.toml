@@ -1,6 +1,6 @@
 [package]
 name = "flow-mcp"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -14,9 +14,8 @@ unsafe_code = "forbid"
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 
-# The pins are those of Flow 0cd7c181, whose flow-mcp-signal leaf (private
-# candidate 432e1ecc) defines the paired FromFlowId entrances; until that
-# commit is published, the leaf and its flow-ethos are taken by path.
+# The pins are those of Flow ffc66742 (candidate/from-flow-id-0.61.0-03p1),
+# whose flow-mcp-signal leaf defines the paired FromFlowId entrances.
 [dependencies]
 signal-flow = { git = "https://github.com/LiGoldragon/signal-flow", rev = "b2adcb59f9f000b2cc5d5120a767fc8019d03c38", features = ["datom"] }
 meta-signal-flow = { git = "https://github.com/LiGoldragon/meta-signal-flow", rev = "e7ab5a55ba422d1e4ba8d99e15ffd18fc97cfd83", features = ["datom"] }
@@ -25,10 +24,11 @@ datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a05
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 serde_json = "1"
-flow-mcp-signal = { path = "../.flow-mcp-03p1-0ab0d7.94RfVJ/flow/crates/flow-mcp-signal", features = ["datom"] }
-flow-ethos = { path = "../.flow-mcp-03p1-0ab0d7.94RfVJ/flow/crates/flow-ethos", default-features = false, features = ["datom"] }
+flow-mcp-signal = { git = "https://github.com/LiGoldragon/flow", rev = "ffc667426f0504bd6ab1bddda9a8f74c26c690ad", features = ["datom"] }
+flow-ethos = { git = "https://github.com/LiGoldragon/flow", rev = "ffc667426f0504bd6ab1bddda9a8f74c26c690ad", default-features = false, features = ["datom"] }
 
-# signal-flow and meta-signal-flow take flow-ethos from the Flow repository;
-# resolve them to the same leaf, so FlowId has one package identity.
+# signal-flow and meta-signal-flow take flow-ethos from an earlier Flow
+# commit; resolve them to the same published leaf, so FlowId has one
+# package identity.
 [patch."https://github.com/LiGoldragon/flow"]
-flow-ethos = { path = "../.flow-mcp-03p1-0ab0d7.94RfVJ/flow/crates/flow-ethos" }
+flow-ethos = { git = "https://www.github.com/LiGoldragon/flow", rev = "ffc667426f0504bd6ab1bddda9a8f74c26c690ad" }

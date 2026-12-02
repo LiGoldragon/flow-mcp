@@ -114,6 +114,7 @@ dependencies = [
 [[package]]
 name = "flow-ethos"
 version = "0.56.2"
+source = "git+https://www.github.com/LiGoldragon/flow?rev=ffc667426f0504bd6ab1bddda9a8f74c26c690ad#ffc667426f0504bd6ab1bddda9a8f74c26c690ad"
 dependencies = [
  "datom-codec",
  "ethos-zero 29.0.0",
@@ -123,7 +124,7 @@ dependencies = [
 
 [[package]]
 name = "flow-mcp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "datom-codec",
  "flow-ethos",
@@ -139,6 +140,7 @@ dependencies = [
 [[package]]
 name = "flow-mcp-signal"
 version = "0.1.0"
+source = "git+https://github.com/LiGoldragon/flow?rev=ffc667426f0504bd6ab1bddda9a8f74c26c690ad#ffc667426f0504bd6ab1bddda9a8f74c26c690ad"
 dependencies = [
  "datom-codec",
  "ethos-zero 29.0.0",

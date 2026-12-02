@@ -433,13 +433,13 @@ rec {
       };
       "flow-ethos" = rec {
         crateName = "flow-ethos";
-        version = "0.54.3";
+        version = "0.56.2";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
-          url = "https://github.com/LiGoldragon/flow";
-          rev = "062ef9e14abbf6552b257e9ce7e1c22f5bc00c27";
-          sha256 = "1rz6vqapv8zxl772ad6810ssi6rcgllncj7ab865pml46j9fcn7i";
+          url = "https://www.github.com/LiGoldragon/flow";
+          rev = "ffc667426f0504bd6ab1bddda9a8f74c26c690ad";
+          sha256 = "0lmlj0aqhzrd4c5mg8hc1h8g90l8f02ahfnfsbyy0zxpk9jr6j6a";
         };
         libName = "flow_ethos";
         dependencies = [
@@ -463,7 +463,7 @@ rec {
         buildDependencies = [
           {
             name = "ethos-zero";
-            packageId = "ethos-zero 22.0.0";
+            packageId = "ethos-zero 29.0.0";
           }
         ];
         features = {
@@ -473,7 +473,7 @@ rec {
       };
       "flow-mcp" = rec {
         crateName = "flow-mcp";
-        version = "0.1.0";
+        version = "0.2.1";
         edition = "2024";
         crateBin = [
           {
@@ -493,6 +493,17 @@ rec {
           {
             name = "datom-codec";
             packageId = "datom-codec";
+          }
+          {
+            name = "flow-ethos";
+            packageId = "flow-ethos";
+            usesDefaultFeatures = false;
+            features = [ "datom" ];
+          }
+          {
+            name = "flow-mcp-signal";
+            packageId = "flow-mcp-signal";
+            features = [ "datom" ];
           }
           {
             name = "meta-signal-flow";
@@ -525,6 +536,65 @@ rec {
           }
         ];
 
+      };
+      "flow-mcp-signal" = rec {
+        crateName = "flow-mcp-signal";
+        version = "0.1.0";
+        edition = "2024";
+        workspace_member = null;
+        src = pkgs.fetchgit {
+          url = "https://github.com/LiGoldragon/flow";
+          rev = "ffc667426f0504bd6ab1bddda9a8f74c26c690ad";
+          sha256 = "0lmlj0aqhzrd4c5mg8hc1h8g90l8f02ahfnfsbyy0zxpk9jr6j6a";
+        };
+        libName = "flow_mcp_signal";
+        dependencies = [
+          {
+            name = "datom-codec";
+            packageId = "datom-codec";
+            optional = true;
+          }
+          {
+            name = "flow-ethos";
+            packageId = "flow-ethos";
+            usesDefaultFeatures = false;
+            features = [ "datom" ];
+          }
+          {
+            name = "meta-signal-flow";
+            packageId = "meta-signal-flow";
+          }
+          {
+            name = "protos";
+            packageId = "protos";
+            optional = true;
+          }
+          {
+            name = "rkyv";
+            packageId = "rkyv";
+            usesDefaultFeatures = false;
+            features = [ "std" "bytecheck" "little_endian" "pointer_width_32" "unaligned" ];
+          }
+          {
+            name = "signal";
+            packageId = "signal";
+            usesDefaultFeatures = false;
+          }
+          {
+            name = "signal-flow";
+            packageId = "signal-flow";
+          }
+        ];
+        buildDependencies = [
+          {
+            name = "ethos-zero";
+            packageId = "ethos-zero 29.0.0";
+          }
+        ];
+        features = {
+          "datom" = [ "dep:datom-codec" "dep:protos" "signal-flow/datom" "meta-signal-flow/datom" ];
+        };
+        resolvedDefaultFeatures = [ "datom" ];
       };
       "futures-core" = rec {
         crateName = "futures-core";
@@ -720,13 +790,13 @@ rec {
       };
       "meta-signal-flow" = rec {
         crateName = "meta-signal-flow";
-        version = "0.105.0";
+        version = "0.109.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-flow";
-          rev = "03740b3762dc5ba6535e206c69325f98ee7396b4";
-          sha256 = "0xwp0m0qarh592kz440a0mxwqz1bv53njy248fn5n6dzpfgh0bwc";
+          rev = "e7ab5a55ba422d1e4ba8d99e15ffd18fc97cfd83";
+          sha256 = "0378gfwr5c35xsymzdh4bwlys0j3wpb1saap1nsnnz67i5gs1nid";
         };
         libName = "meta_signal_flow";
         dependencies = [
