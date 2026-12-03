@@ -1,6 +1,6 @@
 [package]
 name = "flow-mcp"
-version = "0.2.5"
+version = "0.2.6"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -17,7 +17,7 @@ all = { level = "warn", priority = -1 }
 # Use the paired Flow candidate for both the tagged entrance and the exact link path.
 [dependencies]
 signal-flow = { path = "../signal-flow", features = ["datom"] }
-meta-signal-flow = { git = "https://github.com/LiGoldragon/meta-signal-flow", rev = "db949d7f790db21f20db7222e5206a53b8bed1e6", features = ["datom"] }
+meta-signal-flow = { path = "../register-meta", features = ["datom"] }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "6d4eb74", default-features = false }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526" }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598" }
