@@ -1,6 +1,6 @@
 [package]
 name = "flow-mcp"
-version = "0.2.4"
+version = "0.2.5"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -16,18 +16,22 @@ all = { level = "warn", priority = -1 }
 
 # Use the paired Flow candidate for both the tagged entrance and the exact link path.
 [dependencies]
-signal-flow = { git = "https://github.com/LiGoldragon/signal-flow", rev = "b2adcb59f9f000b2cc5d5120a767fc8019d03c38", features = ["datom"] }
+signal-flow = { path = "../signal-flow", features = ["datom"] }
 meta-signal-flow = { git = "https://github.com/LiGoldragon/meta-signal-flow", rev = "db949d7f790db21f20db7222e5206a53b8bed1e6", features = ["datom"] }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "6d4eb74", default-features = false }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526" }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 serde_json = "1"
-flow-mcp-signal = { git = "https://github.com/LiGoldragon/flow", rev = "f709f86a863c80f3032df3e60d6944f176032872", features = ["datom"] }
-flow-ethos = { git = "https://github.com/LiGoldragon/flow", rev = "f709f86a863c80f3032df3e60d6944f176032872", default-features = false, features = ["datom"] }
+flow-mcp-signal = { path = "../flow/crates/flow-mcp-signal", features = ["datom"] }
+flow-ethos = { path = "../flow/crates/flow-ethos", default-features = false, features = ["datom"] }
 
 # signal-flow and meta-signal-flow take flow-ethos from an earlier Flow
 # commit; resolve them to the same published leaf, so FlowId has one
 # package identity.
 [patch."https://github.com/LiGoldragon/flow"]
-flow-ethos = { git = "https://www.github.com/LiGoldragon/flow", rev = "f709f86a863c80f3032df3e60d6944f176032872" }
+flow-ethos = { path = "../flow/crates/flow-ethos" }
+
+# The current meta adapter imports the same private ordinary types.
+[patch."https://github.com/LiGoldragon/signal-flow"]
+signal-flow = { path = "../signal-flow" }

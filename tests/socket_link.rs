@@ -4,6 +4,7 @@ use flow_mcp_signal::ordinary::{FromFlowId, Reply};
 use rkyv::rancor::Error;
 use serde_json::{Value, json};
 use signal::{Contracted, Handshake};
+use signal_flow::{Address, Aspect, Input, Model, Output, Reached, Sending, VisibleRefusal};
 use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
@@ -93,11 +94,16 @@ fn the_same_mcp_process_follows_the_link_for_the_exact_calling_thread() {
             std::os::unix::fs::symlink(&b, &staged).unwrap();
             fs::rename(staged, &link).unwrap();
         }
+        let datom = if index == 0 {
+            "Queues"
+        } else {
+            "SendSeveral.[ ToOne.{ { Mind recipient Sol } Soft.Notice.«first» } ToSeveral.{ [ { Mind absent Sol } { Mind BadTopic Sol } ] Soft.Notice.«second» } ]"
+        };
         writeln!(
             input,
             "{}",
             json!({"jsonrpc":"2.0","id":index,"method":"tools/call",
-            "params":{"name":"flow","arguments":{"request":"Queues"},"_meta":{"threadId":native}}})
+            "params":{"name":"flow","arguments":{"request":datom},"_meta":{"threadId":native}}})
         )
         .unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -111,7 +117,9 @@ fn the_same_mcp_process_follows_the_link_for_the_exact_calling_thread() {
                 {
                     std::thread::yield_now()
                 }
-                Err(error) => panic!("MCP call {index} did not connect to expected listener: {error}"),
+                Err(error) => {
+                    panic!("MCP call {index} did not connect to expected listener: {error}")
+                }
             }
         };
         peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
@@ -123,14 +131,44 @@ fn the_same_mcp_process_follows_the_link_for_the_exact_calling_thread() {
         );
         let request = rkyv::from_bytes::<FromFlowId, Error>(&frame(&mut peer)).unwrap();
         assert_eq!(request.flow_id.0, "831cdf1");
-        assert_eq!(request.input, signal_flow::Input::Queues);
-        let body = Reply::Answered(signal_flow::Output::Queues(vec![]));
+        let (output_value, expected_text) = if index == 0 {
+            assert_eq!(request.input, Input::Queues);
+            (Output::Queues(vec![]), "Queues.[]")
+        } else {
+            let Input::SendSeveral(sends) = request.input else {
+                panic!("MCP did not send the batch input");
+            };
+            let [Sending::ToOne(first), Sending::ToSeveral(rest)] = sends.as_slice() else {
+                panic!("MCP did not retain the written sending shapes");
+            };
+            let address = |topic: &str| Address {
+                aspect: Aspect::Mind,
+                topic: flow_ethos::Topic(topic.into()),
+                model: Model::Sol,
+            };
+            assert_eq!(first.address, address("recipient"));
+            assert_eq!(
+                rest.address_vector,
+                [address("absent"), address("BadTopic")]
+            );
+            (
+                Output::SentSeveral(vec![
+                    Reached::Sent(flow_ethos::RequestId("k7ph".into())),
+                    Reached::Down(address("absent")),
+                    Reached::Refused(VisibleRefusal::TopicRefused(flow_ethos::Topic(
+                        "BadTopic".into(),
+                    ))),
+                ]),
+                "SentSeveral.[ Sent.k7ph Down.{ Mind absent Sol } Refused.TopicRefused.BadTopic ]",
+            )
+        };
+        let body = Reply::Answered(output_value);
         reply(&mut peer, &rkyv::to_bytes::<Error>(&body).unwrap());
         let mut line = String::new();
         output.read_line(&mut line).unwrap();
         let result: Value = serde_json::from_str(&line).unwrap();
         assert_eq!(result["id"], index);
-        assert_eq!(result["result"]["content"][0]["text"], "Queues.[]");
+        assert_eq!(result["result"]["content"][0]["text"], expected_text);
     }
     assert!(
         process.0.try_wait().unwrap().is_none(),
