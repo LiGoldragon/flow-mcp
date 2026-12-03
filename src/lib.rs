@@ -17,11 +17,19 @@ use std::{env, io, path::PathBuf, process::ExitCode};
 pub fn run<C: Contract>(tool: Tool) -> ExitCode {
     let name = tool.name();
     let arguments = env::args().skip(1).collect::<Vec<_>>();
-    let [socket] = arguments.as_slice() else {
-        eprintln!("usage: {} <socket>", tool.server_name());
-        return ExitCode::from(2);
+    let socket = match arguments.as_slice() {
+        [socket] => Socket::Fixed(PathBuf::from(socket)),
+        [flag, directory] if tool == Tool::Flow && flag == "--socket-links" => {
+            Socket::FlowLinks(PathBuf::from(directory))
+        }
+        _ => {
+            eprintln!("usage: {} <socket>", tool.server_name());
+            if tool == Tool::Flow {
+                eprintln!("       {} --socket-links <directory>", tool.server_name());
+            }
+            return ExitCode::from(2);
+        }
     };
-    let socket = Socket { path: PathBuf::from(socket) };
     let nexus = Nexus::<C> { ingress: &socket };
     let harness = Harness::at_start(env::var(FLOW_ID_VARIABLE).ok(), env::var(CODEX_BINDINGS_VARIABLE).ok());
     let mut server = Server::new(tool, &nexus, harness);

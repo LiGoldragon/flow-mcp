@@ -433,13 +433,13 @@ rec {
       };
       "flow-ethos" = rec {
         crateName = "flow-ethos";
-        version = "0.56.2";
+        version = "0.57.1";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://www.github.com/LiGoldragon/flow";
-          rev = "ffc667426f0504bd6ab1bddda9a8f74c26c690ad";
-          sha256 = "0lmlj0aqhzrd4c5mg8hc1h8g90l8f02ahfnfsbyy0zxpk9jr6j6a";
+          rev = "f709f86a863c80f3032df3e60d6944f176032872";
+          sha256 = "18cnawqil869dwx2k0zn7xglcjln5w39mn5sqjp8hphjkp6blb3i";
         };
         libName = "flow_ethos";
         dependencies = [
@@ -473,7 +473,7 @@ rec {
       };
       "flow-mcp" = rec {
         crateName = "flow-mcp";
-        version = "0.2.3";
+        version = "0.2.4";
         edition = "2024";
         crateBin = [
           {
@@ -539,13 +539,13 @@ rec {
       };
       "flow-mcp-signal" = rec {
         crateName = "flow-mcp-signal";
-        version = "0.2.0";
+        version = "0.2.1";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/flow";
-          rev = "fbb9266b1622060248b12b362cf9518e0bbc32e8";
-          sha256 = "0fbj7bk8g73j5krhil9c6yi5qhi70nx1iqxiky62sxxxndzjibbp";
+          rev = "f709f86a863c80f3032df3e60d6944f176032872";
+          sha256 = "18cnawqil869dwx2k0zn7xglcjln5w39mn5sqjp8hphjkp6blb3i";
         };
         libName = "flow_mcp_signal";
         dependencies = [
@@ -790,13 +790,13 @@ rec {
       };
       "meta-signal-flow" = rec {
         crateName = "meta-signal-flow";
-        version = "0.110.0";
+        version = "0.111.0";
         edition = "2024";
         workspace_member = null;
         src = pkgs.fetchgit {
           url = "https://github.com/LiGoldragon/meta-signal-flow";
-          rev = "d3f493542a017659f63ca6a8cd637ad5671c8e0b";
-          sha256 = "00n2x5dg9w2ysxv5akrh4bcl0cz3rvdyb0d5adh59kc8gkp2y6h8";
+          rev = "db949d7f790db21f20db7222e5206a53b8bed1e6";
+          sha256 = "0mlm100flzm7w7zc6wlc904fbkciqq5bqp14fffjbssi22g7id8d";
         };
         libName = "meta_signal_flow";
         dependencies = [

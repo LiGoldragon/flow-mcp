@@ -174,15 +174,26 @@ pub trait Ingress<C: Contract> {
 }
 
 /// The Nexus socket a Signal's paired entrance is served on.
-pub struct Socket {
-    pub path: PathBuf,
+pub enum Socket {
+    Fixed(PathBuf),
+    FlowLinks(PathBuf),
 }
 
 impl<C: Contract> Ingress<C> for Socket {
     fn carry(&self, flow_id: FlowId, input: C::Input) -> Reply {
-        let mut peer = match UnixStream::connect(&self.path) {
+        use flow_ethos::socket_link::NamesSocketLink;
+        let path = match self {
+            Self::Fixed(path) => path.clone(),
+            Self::FlowLinks(directory) => {
+                let Some(path) = flow_ethos::FlowId(flow_id.0.clone()).socket_link_in(directory) else {
+                    return Reply::Unsent("invalid FlowId or socket link directory".into());
+                };
+                path
+            }
+        };
+        let mut peer = match UnixStream::connect(&path) {
             Ok(peer) => peer,
-            Err(error) => return Reply::Unsent(format!("Flow Nexus unreachable at {}: {error}", self.path.display())),
+            Err(error) => return Reply::Unsent(format!("Flow Nexus unreachable at {}: {error}", path.display())),
         };
         let limits = peer
             .set_read_timeout(Some(Duration::from_secs(60)))
@@ -256,7 +267,7 @@ mod tests {
 
     #[test]
     fn an_absent_nexus_is_unsent() {
-        let socket = Socket { path: PathBuf::from("/nonexistent/flow-mcp/flow.sock") };
+        let socket = Socket::Fixed(PathBuf::from("/nonexistent/flow-mcp/flow.sock"));
         let nexus = Nexus::<Meta> { ingress: &socket };
         assert!(matches!(nexus.call(FlowId("33b43c".into()), "Configuration".into()), Reply::Unsent(_)));
     }
