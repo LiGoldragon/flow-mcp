@@ -248,7 +248,7 @@ mod tests {
         let nexus = Nexus::<Ordinary> { ingress: &ingress };
         let reply = nexus.call(
             FlowId("33b43c".into()),
-            "Send.{ { Psyche direction Opus } MiddleAbrupt.Notice.«The fix is landed.» }".into(),
+            "Send.{ { Psyche direction Opus } Notice.«The fix is landed.» }".into(),
         );
         assert_eq!(reply, Reply::Answered("Sent.k7ph".into()));
         let carried = ingress.0.into_inner();

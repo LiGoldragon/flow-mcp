@@ -6,17 +6,17 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1796212446,
-        "narHash": "sha256-BDIdQywnyzx2I/VWVyyzhE34DhZCP9HBwoCtAM+GA40=",
-        "ref": "refs/heads/candidate/flow-mcp-0.2.3-registry-fbb9266b",
-        "rev": "88b70731c85ff5a57ec5274c331661e7fb5f84cd",
-        "revCount": 137,
+        "lastModified": 1796211319,
+        "narHash": "sha256-CzTuet5dVuuV4VdHvdVK6aokjvT1TVR9WGhr7ilkcbA=",
+        "ref": "refs/heads/candidate/build-base-flow-meta-0.110.0-50d4e65",
+        "rev": "50d4e65a44c9de78325a00d5fd45b2639e14e7f9",
+        "revCount": 139,
         "type": "git",
         "url": "https://github.com/LiGoldragon/build-base.git"
       },
       "original": {
-        "ref": "refs/heads/candidate/flow-mcp-0.2.3-registry-fbb9266b",
-        "rev": "88b70731c85ff5a57ec5274c331661e7fb5f84cd",
+        "ref": "refs/heads/candidate/build-base-flow-meta-0.110.0-50d4e65",
+        "rev": "50d4e65a44c9de78325a00d5fd45b2639e14e7f9",
         "type": "git",
         "url": "https://github.com/LiGoldragon/build-base.git"
       }

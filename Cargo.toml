@@ -1,6 +1,6 @@
 [package]
 name = "flow-mcp"
-version = "0.2.6"
+version = "0.2.7"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT OR Apache-2.0"
@@ -14,24 +14,21 @@ unsafe_code = "forbid"
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 
-# Use the paired Flow candidate for both the tagged entrance and the exact link path.
+# The pins are those of Flow 0.78.5 (flow 1418e62c, branch flow-0785) and its
+# pushed siblings: signal-flow 5141bf4c and meta-signal-flow ed33633a.
 [dependencies]
-signal-flow = { path = "../signal-flow", features = ["datom"] }
-meta-signal-flow = { path = "../register-meta", features = ["datom"] }
+signal-flow = { git = "https://github.com/LiGoldragon/signal-flow", rev = "5141bf4c5bd8db80aa462942a4e28e83f27e770c", features = ["datom"] }
+meta-signal-flow = { git = "https://github.com/LiGoldragon/meta-signal-flow", rev = "ed33633aa4ec176aa405456dccc2dbc0afe798fa", features = ["datom"] }
 signal = { git = "https://github.com/LiGoldragon/signal", rev = "6d4eb74", default-features = false }
 datom-codec = { git = "https://github.com/LiGoldragon/datom-codec", rev = "09a0526" }
 protos = { git = "https://github.com/LiGoldragon/protos", rev = "c93b598" }
 rkyv = { version = "0.8", default-features = false, features = ["std", "bytecheck", "little_endian", "pointer_width_32", "unaligned"] }
 serde_json = "1"
-flow-mcp-signal = { path = "../flow/crates/flow-mcp-signal", features = ["datom"] }
-flow-ethos = { path = "../flow/crates/flow-ethos", default-features = false, features = ["datom"] }
+flow-mcp-signal = { git = "https://github.com/LiGoldragon/flow", rev = "1418e62c1c4ebba28691f29103a3bdb461a56e4d", features = ["datom"] }
+flow-ethos = { git = "https://github.com/LiGoldragon/flow", rev = "1418e62c1c4ebba28691f29103a3bdb461a56e4d", default-features = false, features = ["datom"] }
 
 # signal-flow and meta-signal-flow take flow-ethos from an earlier Flow
-# commit; resolve them to the same published leaf, so FlowId has one
+# commit; resolve every flow-ethos to Flow 1418e62c, so FlowId has one
 # package identity.
 [patch."https://github.com/LiGoldragon/flow"]
-flow-ethos = { path = "../flow/crates/flow-ethos" }
-
-# The current meta adapter imports the same private ordinary types.
-[patch."https://github.com/LiGoldragon/signal-flow"]
-signal-flow = { path = "../signal-flow" }
+flow-ethos = { git = "https://www.github.com/LiGoldragon/flow", rev = "1418e62c1c4ebba28691f29103a3bdb461a56e4d" }

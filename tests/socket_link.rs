@@ -97,7 +97,7 @@ fn the_same_mcp_process_follows_the_link_for_the_exact_calling_thread() {
         let datom = if index == 0 {
             "Queues"
         } else {
-            "SendSeveral.[ ToOne.{ { Mind recipient Sol } Soft.Notice.«first» } ToSeveral.{ [ { Mind absent Sol } { Mind BadTopic Sol } ] Soft.Notice.«second» } ]"
+            "SendSeveral.[ ToOne.{ { Mind recipient Sol } Notice.«first» } ToSeveral.{ [ { Mind absent Sol } { Mind BadTopic Sol } ] Notice.«second» } ]"
         };
         writeln!(
             input,
@@ -146,10 +146,13 @@ fn the_same_mcp_process_follows_the_link_for_the_exact_calling_thread() {
                 topic: flow_ethos::Topic(topic.into()),
                 model: Model::Sol,
             };
-            assert_eq!(first.address, address("recipient"));
+            assert_eq!(first.target, flow_ethos::Target::Addressed(address("recipient")));
             assert_eq!(
-                rest.address_vector,
-                [address("absent"), address("BadTopic")]
+                rest.target_vector,
+                [
+                    flow_ethos::Target::Addressed(address("absent")),
+                    flow_ethos::Target::Addressed(address("BadTopic"))
+                ]
             );
             (
                 Output::SentSeveral(vec![
